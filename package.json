@@ -1,0 +1,130 @@
+{
+  "name": "max-bot-nestjs-template",
+  "version": "1.0.0",
+  "description": "NestJS-шаблон сервиса: MAX-бот (@maxhub/max-bot-api) + REST API + Prisma + Redis + Kafka",
+  "private": true,
+  "engines": {
+    "node": ">=24.8.0"
+  },
+  "scripts": {
+    "build": "nest build",
+    "start": "node dist/main.js",
+    "start:dev": "nest start --watch",
+    "start:prod": "node dist/main.js",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint src test prisma.config.ts",
+    "lint:fix": "eslint src test prisma.config.ts --fix",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "test:watch": "node --experimental-vm-modules node_modules/jest/bin/jest.js --watch",
+    "test:cov": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage",
+    "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy",
+    "prisma:studio": "prisma studio",
+    "type-check:test": "tsc --noEmit -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@maxhub/max-bot-api": "1.1.0",
+    "@nestjs/common": "12.6.0",
+    "@nestjs/config": "12.1.1",
+    "@nestjs/core": "12.6.0",
+    "@nestjs/jwt": "12.0.5",
+    "@nestjs/platform-express": "12.6.0",
+    "@nestjs/terminus": "12.2.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@prometheus-io/client": "0.16.1",
+    "class-transformer": "0.5.1",
+    "class-validator": "0.15.1",
+    "ioredis": "6.1.0",
+    "joi": "18.3.2",
+    "kafkajs": "2.2.4",
+    "nestjs-pino": "5.3.2",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "pino-http": "11.0.0",
+    "prisma": "7.10.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@nestjs/cli": "12.0.15",
+    "@nestjs/schematics": "12.0.16",
+    "@nestjs/testing": "12.6.0",
+    "@types/express": "5.0.6",
+    "@types/jest": "30.0.0",
+    "@types/node": "24.19.2",
+    "@types/supertest": "7.2.1",
+    "eslint": "10.15.0",
+    "jest": "30.5.2",
+    "pino-pretty": "13.2.0",
+    "supertest": "7.3.2",
+    "ts-jest": "29.4.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0"
+  },
+  "overrides": {
+    "glob": "14.0.6",
+    "effect": "3.22.5",
+    "electron-to-chromium": "1.5.492",
+    "minimatch@10": {
+      "brace-expansion": "5.0.13"
+    },
+    "minimatch@11": {
+      "brace-expansion": "5.0.13"
+    }
+  },
+  "jest": {
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
+    "roots": [
+      "<rootDir>/src"
+    ],
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": {
+      "^.+\\.(t|j)s$": [
+        "ts-jest",
+        {
+          "diagnostics": {
+            "ignoreCodes": [
+              151002
+            ]
+          }
+        }
+      ]
+    },
+    "moduleNameMapper": {
+      "^(\\.{1,2}/.*)\\.js$": "$1"
+    },
+    "collectCoverageFrom": [
+      "src/**/*.ts",
+      "!src/generated/**"
+    ],
+    "coverageDirectory": "./coverage",
+    "testEnvironment": "node"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/max-messenger/max-bot-nestjs-template.git"
+  },
+  "homepage": "https://github.com/max-messenger/max-bot-nestjs-template#readme",
+  "bugs": {
+    "url": "https://github.com/max-messenger/max-bot-nestjs-template/issues"
+  },
+  "keywords": [
+    "max",
+    "max-messenger",
+    "bot",
+    "nestjs",
+    "template",
+    "prisma",
+    "redis",
+    "kafka"
+  ]
+}

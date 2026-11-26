@@ -1,0 +1,30 @@
+node_modules
+dist
+coverage
+src/generated
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# IDE / OS
+.idea
+.vscode
+.claude
+.zed
+.run
+*.code-workspace
+
+# Секреты и локальные переопределения
+*.pem
+*.key
+*.p12
+*.local.yaml
+*.local.yml
+dev/
+
+# Пакетные менеджеры
+.npm/
+.eslintcache

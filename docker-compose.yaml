@@ -1,0 +1,143 @@
+# Dev-инфраструктура: приложение запускается на хосте (npm run start:dev),
+# в контейнерах поднимаются только зависимости и панели наблюдаемости.
+#
+# Все логины/пароли ниже — ТОЛЬКО ДЛЯ ЛОКАЛЬНОЙ РАЗРАБОТКИ.
+services:
+  postgres:
+    container_name: maxbot_postgres
+    image: postgres:16.16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres # dev-only
+      POSTGRES_DB: maxbot
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 2s
+
+  pgadmin:
+    container_name: maxbot_pgadmin
+    image: dpage/pgadmin4:9.19.0
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com # dev-only
+      PGADMIN_DEFAULT_PASSWORD: admin # dev-only
+    ports:
+      - "8091:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  redis:
+    container_name: maxbot_redis
+    image: redis:7.4.12-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 2s
+
+  redisinsight:
+    container_name: maxbot_redisinsight
+    image: redis/redisinsight:3.10.2
+    ports:
+      - "5540:5540"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v25.3.18
+    container_name: maxbot_kafka
+    command:
+      - redpanda
+      - start
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+      - --pandaproxy-addr internal://0.0.0.0:8082,external://0.0.0.0:18082
+      - --advertise-pandaproxy-addr internal://redpanda:8082,external://localhost:18082
+      - --schema-registry-addr internal://0.0.0.0:8081,external://0.0.0.0:18081
+      - --rpc-addr redpanda:33145
+      - --advertise-rpc-addr redpanda:33145
+      - --mode dev-container
+      - --smp 1
+      - --default-log-level=info
+    ports:
+      - 19092:19092
+
+  console:
+    container_name: maxbot_kafka_console
+    image: docker.redpanda.com/redpandadata/console:v2.8.20
+    entrypoint: /bin/sh
+    command: -c 'echo "$$CONSOLE_CONFIG_FILE" > /tmp/config.yml; /app/console'
+    environment:
+      CONFIG_FILEPATH: /tmp/config.yml
+      CONSOLE_CONFIG_FILE: |
+        kafka:
+          brokers: ["redpanda:9092"]
+          schemaRegistry:
+            enabled: true
+            urls: ["http://redpanda:8081"]
+        redpanda:
+          adminApi:
+            enabled: true
+            urls: ["http://redpanda:9644"]
+    ports:
+      - 19081:8080
+    depends_on:
+      - redpanda
+
+  tempo:
+    image: grafana/tempo:2.10.10
+    container_name: maxbot_tempo
+    command: [ "-config.file=/etc/tempo.yaml" ]
+    volumes:
+      - ./config/dockercompose/tempo/tempo.yaml:/etc/tempo.yaml
+    ports:
+      - "3200:3200"      # Tempo API
+      - "9095:9095"      # Tempo metrics
+      - "4317:4317"      # OTLP gRPC receiver
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: maxbot_prometheus
+    # На Linux host.docker.internal отсутствует по умолчанию: без этой записи
+    # скрейп приложения на хосте не работает.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./config/dockercompose/prometheus/prometheus.yaml:/etc/prometheus/prometheus.yml
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
+      # Tempo metrics-generator пишет сюда service graph метрики
+      - '--web.enable-remote-write-receiver'
+    ports:
+      - '9090:9090'
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    container_name: maxbot_grafana
+    ports:
+      - 3000:3000
+    volumes:
+      - ./config/dockercompose/grafana/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_AUTH_DISABLE_LOGIN_FORM=true
+      # Traces Drilldown ставится в фиксированной версии (нужен доступ в интернет
+      # при первом старте). Версия совместима с образом Grafana выше.
+      - GF_INSTALL_PLUGINS=https://grafana.com/api/plugins/grafana-exploretraces-app/versions/3.2.0/download;grafana-exploretraces-app
+    depends_on:
+      - prometheus
+      - tempo

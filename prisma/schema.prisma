@@ -1,0 +1,27 @@
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "cjs"
+  generatedFileExtension = "ts"
+  importFileExtension    = "js"
+}
+
+// url подключения задаётся в prisma.config.ts (Prisma 7 требует вынести его из схемы).
+datasource db {
+  provider = "postgresql"
+}
+
+/// Задача пользователя todo-листа.
+model Todo {
+  id        Int      @id @default(autoincrement())
+  /// ID пользователя MAX (user_id из init_data / access-токена).
+  userId    Int      @map("user_id")
+  /// Содержание записи.
+  message   String
+  /// Признак выполнения.
+  done      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("todos")
+}
