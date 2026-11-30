@@ -141,7 +141,7 @@ describe('createWebhookMiddleware (с реальным SDK-колбэком)', (
 
   it('чужой POST-путь проходит мимо (next) → 404 от роутера', async () => {
     const response = await request(makeApp(makeSdkHandler()))
-      .post('/v1/todos/list')
+      .post('/v1/orders/list')
       .send({})
       .expect(404)
 

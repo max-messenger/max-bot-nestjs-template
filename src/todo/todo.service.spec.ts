@@ -98,7 +98,7 @@ describe('TodoService', () => {
     it('бросает NotFoundError для чужой/удалённой задачи', async () => {
       repositoryMock.findById.mockResolvedValue(null)
 
-      await expect(service.toggle(7, 5)).rejects.toThrow('Задача #5 не найдена')
+      await expect(service.toggle(7, 5)).rejects.toThrow('Задача № 5 не найдена')
     })
   })
 
@@ -106,13 +106,13 @@ describe('TodoService', () => {
     it('edit: NotFoundError, если репозиторий вернул null', async () => {
       repositoryMock.edit.mockResolvedValue(null)
 
-      await expect(service.edit(7, 5, 'текст')).rejects.toThrow('Задача #5 не найдена')
+      await expect(service.edit(7, 5, 'текст')).rejects.toThrow('Задача № 5 не найдена')
     })
 
     it('delete: NotFoundError, если не удалено', async () => {
       repositoryMock.delete.mockResolvedValue(false)
 
-      await expect(service.delete(7, 5)).rejects.toThrow('Задача #5 не найдена')
+      await expect(service.delete(7, 5)).rejects.toThrow('Задача № 5 не найдена')
     })
   })
 

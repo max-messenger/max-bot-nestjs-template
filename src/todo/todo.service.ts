@@ -56,7 +56,7 @@ export class TodoService {
     const todo = await this.repository.edit(userId, id, message)
 
     if (!todo) {
-      throw new NotFoundError(`Задача #${id} не найдена`)
+      throw new NotFoundError(`Задача № ${id} не найдена`)
     }
 
     this.logger.log(`Задача отредактирована: userId=${userId}, todoId=${id}`)
@@ -68,7 +68,7 @@ export class TodoService {
     const deleted = await this.repository.delete(userId, id)
 
     if (!deleted) {
-      throw new NotFoundError(`Задача #${id} не найдена`)
+      throw new NotFoundError(`Задача № ${id} не найдена`)
     }
 
     this.logger.log(`Задача удалена: userId=${userId}, todoId=${id}`)
@@ -82,7 +82,7 @@ export class TodoService {
     const current = await this.repository.findById(userId, id)
 
     if (!current) {
-      throw new NotFoundError(`Задача #${id} не найдена`)
+      throw new NotFoundError(`Задача № ${id} не найдена`)
     }
 
     const todo = await this.repository.setDone(userId, id, done ?? !current.done)

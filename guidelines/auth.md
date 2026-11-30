@@ -54,8 +54,8 @@ hash      = HMAC_SHA256(key = secretKey, data = "k1=v1\nk2=v2..." по сорт�
 ## Guard и публичные маршруты
 
 - `JwtAuthGuard` зарегистрирован глобально (`APP_GUARD` в `AuthModule`).
-- Публичные маршруты помечаются `@Public()` (`/healthz`, `/metrics`,
-  `/v1/auth/login|refresh|logout`).
+- Публичные маршруты помечаются `@Public()` (`/v1/auth/login|refresh|logout`;
+  служебные `/healthz`, `/metrics`, `/info` живут на отдельном порту без guard).
 - Аутентифицированный пользователь доступен через `@CurrentUser()`:
 
 ```ts

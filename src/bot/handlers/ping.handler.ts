@@ -11,10 +11,15 @@ const DEPLOY_ENV_LABELS: Record<string, string> = {
   prod: 'prod',
 }
 
+const UPDATE_MODE_LABELS: Record<string, string> = {
+  poll: 'long polling',
+  webhook: 'webhook',
+}
+
 /**
  * Проверка связи (/ping → pong).
  * Ответ содержит источник (стенд или локальная машина), hostname и режим
- * апдейтов — позволяет отличить, откуда реально отвечает бот.
+ * обновлений — позволяет отличить, откуда реально отвечает бот.
  */
 @Injectable()
 export class PingHandler implements Handler {
@@ -27,8 +32,9 @@ export class PingHandler implements Handler {
       const deployEnv = this.config.get('app.deployEnv', { infer: true })
       const updateMode = this.config.get('app.bot.updateMode', { infer: true })
       const source = DEPLOY_ENV_LABELS[deployEnv] ?? deployEnv
+      const updateModeLabel = UPDATE_MODE_LABELS[updateMode] ?? updateMode
 
-      await ctx.reply(`pong 🏓\nИсточник: ${source} (${hostname()})\nРежим апдейтов: ${updateMode}`)
+      await ctx.reply(`pong 🏓\nИсточник: ${source} (${hostname()})\nРежим обновлений: ${updateModeLabel}`)
     })
 
     this.logger.log('PingHandler зарегистрирован')

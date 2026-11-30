@@ -52,10 +52,12 @@ references. Never modify files during this review.
 
 - New behaviour has a unit test; e2e assertions cover auth where relevant.
 - `guidelines/*` and `docs/api.md` match the new behaviour.
+<!-- template:start -->
 - In the template repo itself (it contains `create.sh`):
   `<!-- example:start -->` / `<!-- example:end -->` and
   `<!-- template:start -->` / `<!-- template:end -->` pairs are intact and both
   generation modes (with and without `--strip-example`) still make sense.
+<!-- template:end -->
 
 ### Hygiene
 

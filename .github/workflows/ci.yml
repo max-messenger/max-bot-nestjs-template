@@ -56,7 +56,7 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: __SECRET_24__
+          POSTGRES_PASSWORD: postgres
           POSTGRES_DB: maxbot
         ports:
           - 5432:5432
@@ -74,6 +74,21 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      s3:
+        image: rustfs/rustfs:1.0.7
+        env:
+          RUSTFS_VOLUMES: /data
+          RUSTFS_ADDRESS: 0.0.0.0:9000
+          RUSTFS_CONSOLE_ENABLE: "false"
+          RUSTFS_ACCESS_KEY: rustfsadmin
+          RUSTFS_SECRET_KEY: rustfsadmin
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     env:
       NODE_ENV: test
       UPDATE_MODE: poll
@@ -85,6 +100,11 @@ jobs:
       KAFKA_DISABLED: "true"
       RATE_LIMIT_DISABLED: "true"
       LOG_LEVEL: warn
+      S3_ENDPOINT: http://127.0.0.1:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: maxbot-files
+      S3_ACCESS_KEY: rustfsadmin
+      S3_SECRET_KEY: rustfsadmin
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -94,6 +114,26 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
       - run: npx prisma migrate deploy
+      # Интеграционные тесты репозиториев или сторов: применяются те же Postgres
+      # и Redis, что и при e2e-тестах. Это отдельный шаг — для возможности
+      # отследить падение.
+      - run: npm run test:integration
+      # Бакет создаёт инфраструктура, а не приложение (как в проде).
+      # aws CLI предустановлен в ubuntu-latest и читает ключи только из AWS_*,
+      # поэтому S3_* из env джобы прокидываем явно; сервисы стартуют
+      # параллельно, поэтому пробуем несколько раз.
+      - name: Create S3 bucket
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.S3_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.S3_SECRET_KEY }}
+          AWS_DEFAULT_REGION: ${{ env.S3_REGION }}
+        run: |
+          for i in $(seq 1 30); do
+            aws --endpoint-url "$S3_ENDPOINT" s3 mb "s3://$S3_BUCKET" && exit 0
+            aws --endpoint-url "$S3_ENDPOINT" s3api head-bucket --bucket "$S3_BUCKET" && exit 0
+            sleep 2
+          done
+          echo "S3 bucket is not ready"; exit 1
       - run: npm run test:e2e
 
   docker:
@@ -109,5 +149,8 @@ jobs:
           context: .
           push: false
           tags: max-bot-nestjs-template:ci
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            GIT_BRANCH=${{ github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

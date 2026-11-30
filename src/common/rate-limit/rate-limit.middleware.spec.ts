@@ -35,7 +35,7 @@ describe('normalizeApiPath / resolveRateLimitAction', () => {
 
   it('остальные /v1/* попадают в общий бакет api', () => {
     expect(resolveRateLimitAction('/v1/auth/me', ROUTES)).toBe('api')
-    expect(resolveRateLimitAction('/v1/todos/list', ROUTES)).toBe('api')
+    expect(resolveRateLimitAction('/v1/orders/list', ROUTES)).toBe('api')
   })
 
   it('пути вне /v1 не лимитируются', () => {
@@ -69,8 +69,8 @@ class StubAuthController {
   }
 }
 
-@Controller('v1/todos')
-class StubTodosController {
+@Controller('v1/orders')
+class StubOrdersController {
   @HttpCode(HttpStatus.OK)
   @Post('list')
   list(): { ok: true } {
@@ -175,7 +175,7 @@ async function makeApp(rateLimit: RateLimitSettings, redisStub: unknown) {
       RateLimitModule,
       RedisStubModule,
     ],
-    controllers: [StubAuthController, StubTodosController],
+    controllers: [StubAuthController, StubOrdersController],
     providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
   })
     .overrideProvider(RateLimitMetrics)
@@ -214,7 +214,7 @@ describe('RateLimitMiddleware (интеграция)', () => {
     expect(response.headers['retry-after']).toBe('1')
     expect(response.body.error).toMatchObject({
       code: 'TooManyRequestsException',
-      message: expect.stringContaining('Rate limit exceeded'),
+      message: expect.stringContaining('Слишком много запросов'),
       path: '/v1/auth/login',
     })
     expect(typeof response.body.error.timestamp).toBe('string')
@@ -250,7 +250,7 @@ describe('RateLimitMiddleware (интеграция)', () => {
   })
 
   it('остальные /v1/* — отдельный общий бакет', async () => {
-    await request(app.getHttpServer()).post('/v1/todos/list')
+    await request(app.getHttpServer()).post('/v1/orders/list')
 
     expect(redisStub.lastKey()).toMatch(/^ratelimit:api:/)
   })

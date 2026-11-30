@@ -35,7 +35,22 @@ WORKDIR /app
 
 ARG NPM_REGISTRY
 
-ENV NODE_ENV=production
+# Метаданные сборки: отдаются на GET /info системного порта (SYSTEM_PORT).
+# Передаются build-args, чтобы в проде было видно, какой коммит запущен.
+ARG APP_VERSION=dev
+ARG GIT_SHA=unknown
+ARG GIT_BRANCH=unknown
+ARG BUILD_TIME=unknown
+
+ENV NODE_ENV=production \
+    APP_VERSION=${APP_VERSION} \
+    GIT_SHA=${GIT_SHA} \
+    GIT_BRANCH=${GIT_BRANCH} \
+    BUILD_TIME=${BUILD_TIME} \
+    OTEL_ENABLED=false \
+    OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 \
+    OTEL_TRACES_SAMPLER_ARG=0.1 \
+    OTEL_SERVICE_NAME=max-bot-nestjs-template
 
 COPY package.json package-lock.json ./
 # `prisma` CLI нужен в рантайме: миграции применяются при старте приложения.
@@ -52,6 +67,15 @@ COPY prisma.config.ts ./
 RUN chown -R node:node /app
 USER node
 
-EXPOSE 8080
+# 8080 — публичный API, 8082 — системный контур (/healthz, /metrics, /info)
+EXPOSE 8080 8082
 
-CMD ["node", "dist/main.js"]
+# Проверка живости по системному контуру: /healthz пингует Postgres и Redis,
+# поэтому unhealthy означает недоступность зависимостей, а не только процесса.
+# start-period перекрывает применение миграций при старте.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:8082/healthz || exit 1
+
+# OTel SDK подгружается до Nest: инструментации должны патчить модули
+# (http, express, pg, ioredis, kafkajs, pino) до их первого require.
+CMD ["node", "--require", "./dist/telemetry/register.js", "dist/main.js"]

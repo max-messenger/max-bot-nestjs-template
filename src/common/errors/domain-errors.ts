@@ -26,12 +26,25 @@ export class InvalidInputError extends Error {
 }
 
 /**
+ * Доменная ошибка: внешняя зависимость недоступна (S3, сторонний HTTP).
+ * Транслируется в HTTP 503: запрос можно повторить позже, данные целы.
+ */
+export class UpstreamUnavailableError extends Error {
+  readonly code = 'UPSTREAM_UNAVAILABLE'
+
+  constructor(message: string) {
+    super(message)
+    this.name = 'UpstreamUnavailableError'
+  }
+}
+
+/**
  * Превышен лимит запросов (rate limiting) — транслируется в HTTP 429
  * глобальным exception-фильтром в едином формате ошибок.
  */
 export class TooManyRequestsException extends HttpException {
   constructor(retryAfterSeconds: number) {
-    super(`Rate limit exceeded. Retry after ${retryAfterSeconds}s`, HttpStatus.TOO_MANY_REQUESTS)
+    super(`Слишком много запросов — повторите через ${retryAfterSeconds} сек`, HttpStatus.TOO_MANY_REQUESTS)
     this.name = 'TooManyRequestsException'
   }
 }

@@ -56,9 +56,22 @@ return { allowed, math.max(0, math.floor(filled)), retry_after }
  * Типизация команды `tokenBucket`, регистрируемой через
  * `redis.defineCommand(...)` в RateLimiterService. defineCommand создаёт
  * метод на инстансе в рантайме, поэтому тип добавляем вручную.
+ *
+ * Cluster наследует `defineCommand` от `Commander`: скрипт маршрутизируется
+ * по первому ключу, лимит работает и в кластерном режиме.
  */
 declare module 'ioredis' {
   interface Redis {
+    tokenBucket(
+      key: string,
+      rate: string,
+      capacity: string,
+      now: string,
+      requested: string,
+    ): Promise<[number, number, number]>
+  }
+
+  interface Cluster {
     tokenBucket(
       key: string,
       rate: string,

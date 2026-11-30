@@ -37,7 +37,7 @@ export class JwtAuthGuard implements CanActivate {
     const token = extractBearerToken(request.headers.authorization)
 
     if (!token) {
-      throw new UnauthorizedException('Missing bearer token')
+      throw new UnauthorizedException('Передайте токен в заголовке Authorization')
     }
 
     const claims = await this.authService.verifyAccessToken(token)

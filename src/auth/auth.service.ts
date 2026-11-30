@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { Inject, Injectable, UnauthorizedException } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { ConfigService } from '@nestjs/config'
@@ -69,7 +70,7 @@ export class AuthService {
     const valid = await this.refreshStore.consume(user.userId, refreshToken)
 
     if (!valid) {
-      throw new UnauthorizedException('Refresh token revoked or unknown')
+      throw new UnauthorizedException('Refresh-токен отозван или неизвестен')
     }
 
     const tokens = await this.generateTokenPair(user)
@@ -94,11 +95,11 @@ export class AuthService {
     try {
       payload = await this.jwt.verifyAsync(token)
     } catch {
-      throw new UnauthorizedException('Invalid or expired token')
+      throw new UnauthorizedException('Токен недействителен или истёк')
     }
 
     if (payload[JWT_CLAIM_TOKEN_TYPE] !== expectedType) {
-      throw new UnauthorizedException(`Expected ${expectedType} token`)
+      throw new UnauthorizedException(`Ожидался токен типа ${expectedType}`)
     }
 
     return {
@@ -126,7 +127,10 @@ export class AuthService {
         { expiresIn: this.config.get('app.jwt.accessTokenTtl', { infer: true }) },
       ),
       this.jwt.signAsync(
-        { ...base, [JWT_CLAIM_TOKEN_TYPE]: JWT_TYPE_REFRESH },
+        // jti делает refresh-токен уникальным: без него у двух выпусков в одну
+        // секунду payload (включая iat) совпадает, ротация возвращает тот же
+        // токен и прежний refresh остаётся валидным.
+        { ...base, [JWT_CLAIM_TOKEN_TYPE]: JWT_TYPE_REFRESH, jti: randomUUID() },
         { expiresIn: this.config.get('app.jwt.refreshTokenTtl', { infer: true }) },
       ),
     ])

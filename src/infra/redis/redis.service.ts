@@ -1,53 +1,41 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import Redis from 'ioredis'
 import type { TypedConfigService } from '../../config/app.settings'
-import { parseRedisAddrs } from '../../config/app.settings'
+import { createRedisClient, type RedisClient } from './redis.client'
 
 /**
- * Обёртка над ioredis с поддержкой прода (Redis Sentinel) и dev (один инстанс):
+ * Обёртка над ioredis с поддержкой трёх топологий:
+ * - REDIS_CLUSTER=true → Redis Cluster (REDIS_URL = список seed-нод через
+ *   запятую, чтение с реплик — REDIS_CLUSTER_SCALE_READS);
  * - REDIS_MASTER_NAME задан → подключение через Sentinel
  *   (REDIS_URL = список адресов нод через запятую, REDIS_USER/REDIS_PASS —
  *   авторизация, REDIS_PASS также используется для sentinel-нод);
  * - иначе → обычное подключение по REDIS_URL;
  * - REDIS_KEY_PREFIX прозрачно применяется ко всем ключам
  *   (FSM-состояния бота, refresh-токены).
+ *
+ * Конфигурацию топологии проверяет `createRedisClient` (redis.client.ts):
+ * несовместимые режимы падают здесь, на старте приложения.
  */
 @Injectable()
 export class RedisService implements OnModuleDestroy {
   private readonly logger = new Logger(RedisService.name)
-  readonly client: Redis
+  readonly client: RedisClient
 
   constructor(@Inject(ConfigService) config: TypedConfigService) {
     const redis = config.get('app.redis', { infer: true })
+    const { client, mode } = createRedisClient(redis)
 
-    const common = {
-      maxRetriesPerRequest: null,
-      retryStrategy: (times: number) => Math.min(times * 500, 10_000),
-      username: redis.user,
-      password: redis.pass,
-      keyPrefix: redis.keyPrefix,
-    }
+    this.client = client
 
-    if (redis.masterName) {
-      const sentinels = parseRedisAddrs(redis.url)
+    const prefix = `префикс ключей: «${redis.keyPrefix ?? '<нет>'}»`
 
-      this.client = new Redis({
-        ...common,
-        sentinels,
-        name: redis.masterName,
-        // Sentinel-ноды в проде закрыты той же авторизацией
-        sentinelPassword: redis.pass,
-      })
-
-      this.logger.log(
-        `Redis Sentinel: мастер «${redis.masterName}», нод: ${sentinels.length}, ` +
-          `префикс ключей: «${redis.keyPrefix ?? '<нет>'}»`,
-      )
+    if (mode === 'cluster') {
+      this.logger.log(`Redis Cluster: seed-нод ${redis.url.split(',').length}, чтение: ${redis.clusterScaleReads}, ${prefix}`)
+    } else if (mode === 'sentinel') {
+      this.logger.log(`Redis Sentinel: мастер «${redis.masterName}», нод: ${redis.url.split(',').length}, ${prefix}`)
     } else {
-      this.client = new Redis(redis.url, common)
-
-      this.logger.log(`Redis standalone: ${redis.url}, префикс ключей: «${redis.keyPrefix ?? '<нет>'}»`)
+      this.logger.log(`Redis standalone: ${redis.url}, ${prefix}`)
     }
 
     this.client.on('error', (error) => {

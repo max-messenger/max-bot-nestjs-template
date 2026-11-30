@@ -10,7 +10,8 @@ import { RateLimitMiddleware } from './rate-limit.middleware'
  * - при недоступности Redis — fail-open (запрос проходит, warning в лог).
  *
  * Ответ при превышении — 429 в едином формате ошибок + Retry-After.
- * /healthz, /metrics и /bot/webhook лимитируются только на уровне шлюза.
+ * Webhook бота не лимитируется, а /healthz, /metrics и /info живут на отдельном
+ * системном порту (SYSTEM_PORT) вне этого middleware.
  */
 @Module({
   providers: [RateLimiterService, RateLimitMetrics],

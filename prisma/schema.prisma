@@ -25,3 +25,23 @@ model Todo {
   @@index([userId])
   @@map("todos")
 }
+
+// example:start
+/// Файл пользователя: метаданные в Postgres, содержимое — в S3.
+model File {
+  id          Int      @id @default(autoincrement())
+  /// ID пользователя MAX (user_id из access-токена) — владелец файла.
+  userId      Int      @map("user_id")
+  /// Ключ объекта в бакете: files/<userId>/<uuid><ext>; имя от клиента сюда не попадает.
+  objectKey   String   @unique @map("object_key")
+  /// Имя файла от клиента — только для показа и Content-Disposition.
+  fileName    String   @map("file_name")
+  contentType String   @map("content_type")
+  /// Размер содержимого в байтах.
+  size        Int
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("files")
+}
+// example:end

@@ -1,22 +1,29 @@
 # Архитектура приложения
 
-Один процесс NestJS обслуживает два входящих потока: HTTP API `/v1/*` и
-апдейты MAX-бота (long polling или webhook). Оба потока используют общие
-доменные сервисы и инфраструктуру.
+Один процесс NestJS обслуживает три входящих потока: HTTP API `/v1/*`,
+обновления бота MAX (long polling или webhook) и служебный контур на отдельном
+порту (`/healthz`, `/metrics`, `/info`). Потоки используют общие доменные
+сервисы и инфраструктуру. Если задан `GRPC_ADDR`, приложение становится
+гибридным: дополнительно поднимается gRPC-сервер (стандартный
+`grpc.health.v1.Health`).
 
 ## Слои
 
 ```text
 main.ts
-  └─ AppModule
-       ├─ AppConfigModule   (env-валидация, типизированный конфиг)
-       ├─ LoggerModule      (nestjs-pino)
-       ├─ InfraModule       (@Global: prisma, redis, kafka)
-       ├─ RateLimitModule   (middleware на /v1/*)
-       ├─ AuthModule        (JwtAuthGuard глобально)
-       ├─ <домен>Module     (controller → service → repository)
-       ├─ BotModule         (BotService + хендлеры)
-       └─ HealthModule      (/healthz, /metrics)
+  ├─ AppModule                         (публичный API, PORT)
+  │    ├─ AppConfigModule   (env-валидация, типизированный конфиг)
+  │    ├─ LoggerModule      (nestjs-pino)
+  │    ├─ InfraModule       (@Global: prisma, redis, kafka, s3, grpc)
+  │    ├─ HttpMetricsModule (middleware: RPS/латентность)
+  │    ├─ RateLimitModule   (middleware на /v1/*)
+  │    ├─ AuthModule        (JwtAuthGuard глобально)
+  │    ├─ <домен>Module     (controller → service → repository)
+  │    └─ BotModule         (BotService + обработчики)
+  └─ SystemModule                      (служебный контур, SYSTEM_PORT)
+       ├─ HealthController  (/healthz)
+       ├─ MetricsController (/metrics)
+       └─ InfoController    (/info)
 ```
 
 Правила:
@@ -28,9 +35,13 @@ main.ts
 - **Репозиторий** инкапсулирует доступ к данным (Prisma, Redis). В запросах
   всегда фиксируется владелец данных (`userId`).
 - **Общий доменный сервис** используется и ботом, и API — не дублируйте логику
-  в хендлерах бота.
+  в обработчиках бота.
 - **Инфраструктурные провайдеры** живут в `src/infra/*` и экспортируются
   глобальным `InfraModule`; доменные модули не создают свои подключения.
+- **Системный контур** (`src/system/*`) не импортируется в `AppModule` и не
+  владеет соединениями: он получает только пробы здоровья (`SystemHealthChecks`)
+  и метаданные сборки, поэтому служебные эндпоинты физически недоступны на
+  публичном порту.
 
 ## Dependency Injection
 
@@ -71,9 +82,16 @@ const settings = this.config.get('app.bot', { infer: true })
 
 ## Асинхронность и жизненный цикл
 
-- `main.ts`: миграции → webhook-middleware (до body-parser) → `enableShutdownHooks`
-  → `listen`.
+- `main.ts`: миграции → webhook-middleware (до body-parser) → `listen` →
+  системный контур → фоновые потребители (Kafka, очередь) → подписка на
+  `SIGTERM`/`SIGINT`.
+- Остановка — единая последовательность `ShutdownManager`
+  (`src/common/shutdown/shutdown.manager.ts`): очередь → Kafka → bgtasker →
+  служебный контур → основной контекст (`app.close()`) → сброс спанов OTel.
+  `SHUTDOWN_TIMEOUT_MS` — бюджет на всю последовательность, а не на шаг: шаг
+  получает остаток бюджета (минимум 1000 мс), чтобы суммарная остановка
+  укладывалась в `terminationGracePeriodSeconds` (по умолчанию в k8s — 30 с).
 - Провайдеры с ресурсами реализуют `OnModuleInit` / `OnModuleDestroy`
-  (`PrismaService`, `RedisService`, `KafkaService`, `BotService`).
-- Fire-and-forget работа (аналитика) не должна ронять обработку: ошибки
-  логируются, промис обязательно «приземляется» (`void ... .catch(...)`).
+  (`PrismaService`, `RedisService`, `KafkaService`, `S3Service`, `BotService`).
+- Fire-and-forget работа (аналитика, фоновые задачи) не должна ронять обработку:
+  ошибки логируются, промис обязательно «приземляется» (`void ... .catch(...)`).
