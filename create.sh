@@ -3,7 +3,7 @@
 #
 # Использование:
 #   ./create.sh <service-name>                 # шаблон с примером домена
-#   ./create.sh <service-name> --strip-example # без примера todo
+#   ./create.sh <service-name> --strip-example # без примеров (todo, файлы)
 #
 # Скрипт только копирует файлы и печатает подсказки: git-команды не выполняются.
 
@@ -14,7 +14,7 @@ usage() {
 Использование: ./create.sh <service-name> [--strip-example]
 
   <service-name>     имя нового сервиса в kebab-case (например, my-bot)
-  --strip-example    удалить демонстрационный домен todo
+  --strip-example    удалить демонстрационные домены (todo, файлы)
   -h, --help         показать эту справку
 
 Требования: rsync, perl; для чистки package.json — node.
@@ -113,9 +113,18 @@ rsync -a \
 cd "$DEST_DIR"
 
 if [ "$STRIP_EXAMPLE" -eq 1 ]; then
-  echo "Удаление демонстрационного домена todo..."
+  echo "Удаление демонстрационных доменов (todo, файлы)..."
 
   rm -rf src/todo
+  rm -rf src/files
+  rm -f test/files.e2e-spec.ts
+  # Интеграционные спеки доменов примера; refresh-token и setup (инфраструктура)
+  # остаются — это паттерн тестирования, не предметная логика.
+  rm -f test/integration/todo.repository.integration-spec.ts
+  rm -f test/integration/files.repository.integration-spec.ts
+  rm -f test/integration/bot-state.store.integration-spec.ts
+  # Артефакт контракта принадлежит примеру; новый сервис регенерирует свой (make docs)
+  rm -f docs/openapi.json
   rm -rf src/bot/state
   rm -f src/bot/keyboards.ts
   rm -f src/bot/handlers/deps.ts
@@ -128,6 +137,22 @@ if [ "$STRIP_EXAMPLE" -eq 1 ]; then
   rm -f src/bot/handlers/delete.handler.ts
   rm -f src/bot/handlers/page.handler.ts
   rm -f src/bot/handlers/fsm-add-state.handler.ts
+  rm -rf src/bot/analytics
+
+  # Модель примера файлов и её миграция: домен удалён, таблица не нужна.
+  # `infra/s3` при этом остаётся — это инфраструктурная возможность шаблона.
+  rm -rf prisma/migrations/*_add_files
+
+  # Модель примера остаётся: приложению нужен хотя бы один datasource и одна
+  # миграция. Помечаем её прямо в схеме, чтобы при генерации нового сервиса было
+  # видно, что модель — черновик под замену.
+  if [ -f prisma/schema.prisma ]; then
+    perl -0pi -e 's|/// Задача пользователя todo-листа\.|/// Демонстрационная модель из шаблона: удалите её, опишите свою схему\n/// и создайте миграцию (make migrate-new name=init_domain).|' prisma/schema.prisma
+    # Блок `// example:start` … `// example:end` в схеме — модели примера
+    # (файлы пользователя): удаляем их вместе с доменом.
+    perl -0pi -e 's{^// example:start\n.*?^// example:end\n}{}gms' prisma/schema.prisma
+
+  fi
 
   cat > src/app.module.ts <<'APP_MODULE_EOF'
 import { Module } from '@nestjs/common'
@@ -137,25 +162,28 @@ import { LoggerModule } from './logger/logger.module'
 import { InfraModule } from './infra/infra.module'
 import { AuthModule } from './auth/auth.module'
 import { BotModule } from './bot/bot.module'
-import { HealthModule } from './health/health.module'
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter'
 import { RateLimitModule } from './common/rate-limit/rate-limit.module'
+import { HttpMetricsModule } from './common/metrics/http-metrics.module'
 
 /**
  * Корневой модуль приложения: REST API /v1/* + MAX-бот.
  *
  * Exception-фильтр регистрируется через APP_FILTER, а не в main.ts,
  * чтобы единый формат ошибок применялся в любом окружении (вкл. e2e-тесты).
+ *
+ * HttpMetricsModule считает RPS/латентность по всем маршрутам; метрики
+ * отдаются на системном порту (SYSTEM_PORT), см. src/system/system.module.ts.
  */
 @Module({
   imports: [
     AppConfigModule,
     LoggerModule,
     InfraModule,
+    HttpMetricsModule,
     RateLimitModule,
     AuthModule,
     BotModule,
-    HealthModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
 })
@@ -268,10 +296,17 @@ HELP_HANDLER_EOF
 
   cat > test/app.e2e-spec.ts <<'E2E_SPEC_EOF'
 import type { INestApplication } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
+import { ModuleRef } from '@nestjs/core'
 import { Test } from '@nestjs/testing'
+import type { Server } from 'node:http'
 import request from 'supertest'
 import { AppModule } from '../src/app.module'
 import { BotService } from '../src/bot/bot.service'
+import type { AppSettings } from '../src/config/app.settings'
+import { PrismaService } from '../src/infra/prisma/prisma.service'
+import { RedisService } from '../src/infra/redis/redis.service'
+import { startSystemServer } from '../src/system/system.server'
 
 /**
  * E2E-смоук приложения.
@@ -279,9 +314,14 @@ import { BotService } from '../src/bot/bot.service'
  * Требует поднятой dev-инфраструктуры (make dev_env_up) и применённых миграций:
  * /healthz пингует Postgres и Redis. BotService подменён стабом,
  * чтобы тест не ходил в Bot API (setMyCommands / polling).
+ *
+ * Health/metrics/info живут на отдельном системном порту: в тесте поднимаем
+ * второй Nest-контекст на свободном порту (port: 0).
  */
 describe('App (e2e)', () => {
   let app: INestApplication
+  let systemApp: INestApplication
+  let systemServer: Server
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -296,14 +336,25 @@ describe('App (e2e)', () => {
 
     app = moduleRef.createNestApplication()
     await app.init()
+
+    const settings = app.get(ConfigService).getOrThrow<AppSettings>('app')
+
+    systemApp = await startSystemServer({
+      prisma: app.get(PrismaService),
+      redis: app.get(RedisService),
+      buildInfo: settings.build,
+      port: 0,
+    })
+    systemServer = systemApp.getHttpServer() as Server
   })
 
   afterAll(async () => {
+    await systemApp.close()
     await app.close()
   })
 
-  it('GET /healthz → 200, Postgres и Redis живы', async () => {
-    const response = await request(app.getHttpServer()).get('/healthz').expect(200)
+  it('системный контур: GET /healthz → 200, Postgres и Redis живы', async () => {
+    const response = await request(systemServer).get('/healthz').expect(200)
 
     expect(response.body).toMatchObject({
       status: 'ok',
@@ -314,10 +365,67 @@ describe('App (e2e)', () => {
     })
   })
 
-  it('GET /metrics → 200, Prometheus-формат', async () => {
-    const response = await request(app.getHttpServer()).get('/metrics').expect(200)
+  it('системный контур: GET /metrics → 200, Prometheus-формат', async () => {
+    const response = await request(systemServer).get('/metrics').expect(200)
 
     expect(response.text).toContain('process_')
+  })
+
+  it('системный контур: GET /info → версия и коммит сборки', async () => {
+    const response = await request(systemServer).get('/info').expect(200)
+
+    expect(response.body).toMatchObject({
+      version: expect.any(String),
+      gitSha: expect.any(String),
+      branch: expect.any(String),
+      buildTime: expect.any(String),
+      nodeVersion: expect.stringContaining('v'),
+      uptimeSeconds: expect.any(Number),
+    })
+  })
+
+  it('публичный порт не отдаёт служебные эндпоинты', async () => {
+    await request(app.getHttpServer()).get('/healthz').expect(404)
+    await request(app.getHttpServer()).get('/metrics').expect(404)
+    await request(app.getHttpServer()).get('/info').expect(404)
+  })
+
+  it('системный контур не содержит провайдеров основного контекста', () => {
+    // Владельцы соединений и бот живут только в основном контексте: системный
+    // контур получает пробы функциями (см. system-health-checks.ts), иначе его
+    // закрытие гасило бы чужие соединения.
+    //
+    // Проверяем через ModuleRef, а не app.get(): в Nest 12 app.get() для
+    // неизвестного провайдера уходит в exceptions zone и завершает процесс,
+    // поэтому expect(...).toThrow() на нём не сработает.
+    const moduleRef = systemApp.get(ModuleRef)
+
+    expect(() => moduleRef.get(BotService, { strict: true })).toThrow()
+    expect(() => moduleRef.get(PrismaService, { strict: true })).toThrow()
+    expect(() => moduleRef.get(RedisService, { strict: true })).toThrow()
+  })
+
+  it('служебные пути не попадают в http_requests_total', async () => {
+    // В Go-аналоге метрики считает middleware только публичного роутера, поэтому
+    // /healthz и /metrics в счётчик не попадают. Здесь то же самое достигается
+    // топологией: системный контур — отдельный Nest-контекст без middleware.
+    await request(systemServer).get('/healthz').expect(200)
+    await request(systemServer).get('/metrics').expect(200)
+
+    const response = await request(systemServer).get('/metrics').expect(200)
+
+    for (const route of ['/healthz', '/metrics', '/info']) {
+      expect(response.text).not.toContain(`route="${route}"`)
+    }
+  })
+
+  it('HTTP-метрики основного приложения видны на системном /metrics', async () => {
+    await request(app.getHttpServer()).get('/v1/unknown-route').expect(404)
+
+    const response = await request(systemServer).get('/metrics').expect(200)
+
+    expect(response.text).toContain('http_requests_total')
+    expect(response.text).toContain('http_request_duration_seconds')
   })
 
   it('GET /v1/auth/me без токена → 401 c единым форматом ошибки', async () => {
@@ -340,7 +448,9 @@ fi
 
 # Разделы, нужные только репозиторию шаблона (template:start/template:end),
 # и — при --strip-example — блоки example:start/example:end.
-for doc in README.md AGENTS.md guidelines/*.md docs/*.md; do
+# Скиллы агентов тоже описывают пример (todo) и его файлы, поэтому участвуют
+# в той же обработке.
+for doc in README.md AGENTS.md guidelines/*.md docs/*.md .agents/skills/*/SKILL.md; do
   [ -f "$doc" ] || continue
   perl -0pi -e 's/^<!-- template:start -->\n.*?^<!-- template:end -->\n//gms' "$doc"
   if [ "$STRIP_EXAMPLE" -eq 1 ]; then
@@ -352,6 +462,10 @@ done
 
 # Генератор нужен только репозиторию шаблона.
 rm -f create.sh
+# …и в .dockerignore сгенерированного сервиса ему делать нечего.
+if [ -f .dockerignore ]; then
+  perl -ni -e 'print unless m{^create\.sh$}' .dockerignore
+fi
 
 echo
 echo "Переименование '$TEMPLATE_NAME' → '$SERVICE_NAME', 'maxbot' → '$COMPACT_NAME'..."
@@ -369,6 +483,17 @@ while IFS= read -r -d '' file; do
     perl -pi -e "s/\\Q${TEMPLATE_NAME}\\E/${SERVICE_NAME}/g; s/\\Qmaxbot\\E/${COMPACT_NAME}/g" "$file"
   fi
 done
+
+# Человекочитаемый заголовок OpenAPI-контракта не содержит kebab-имя шаблона,
+# поэтому общий rename-проход его не заменяет — правим явно.
+perl -pi -e "s/\\QMAX Bot NestJS Template API\\E/${SERVICE_NAME} API/g" src/openapi.ts
+
+# Тот же заголовок есть в закоммиченном артефакте контракта (docs/openapi.json):
+# kebab-имя шаблона в нём уже заменено общим проходом, а человекочитаемое — нет.
+# Без этой правки анти-дрейф-тест нового сервиса падает на несовпадении info.title.
+if [ -f docs/openapi.json ]; then
+  perl -pi -e "s/\\QMAX Bot NestJS Template API\\E/${SERVICE_NAME} API/g" docs/openapi.json
+fi
 
 # Файлы, нужные только репозиторию шаблона.
 rm -f .github/CODEOWNERS
@@ -398,12 +523,12 @@ cat <<HINTS
   git add .
   git commit -m "Initial commit"
 
-  cp .env.example .env    # заполните BOT_TOKEN, JWT_SECRET, WEBHOOK_SECRET
+  cp .env.example .env    # заполните BOT_TOKEN, JWT_SECRET, WEBHOOK_SECRET, S3_*
   npm ci
   make generate           # prisma generate: клиент не коммитится, без него не собрать
   make dev_env_up
   make migrate-up
-  make start-dev          # http://localhost:8080
+  make start-dev          # API http://localhost:8080, служебный контур :8082
 
 Проверки перед первым коммитом:
   make lint && make type-check && make test
@@ -415,9 +540,14 @@ HINTS
 if [ "$STRIP_EXAMPLE" -eq 1 ]; then
   cat <<STRIPPED
 
-Пример todo удалён. Остались: auth (/v1/auth/*), health (/healthz),
-metrics (/metrics), каркас бота (/start, /help, /ping) и инфраструктура.
+Примеры todo и файлов удалены. Остались: auth (/v1/auth/*), служебный контур
+(/healthz, /metrics, /info на SYSTEM_PORT), каркас бота (/start, /help, /ping)
+и инфраструктура (включая S3Service).
 Модель Todo и миграция сохранены: замените их своей схемой
 (make migrate-new name=init_domain после правки prisma/schema.prisma).
+S3_* остаются обязательными в окружении: в dev подойдут значения из
+.env.example (RustFS), для стендов/прода — свой бакет и креденшелы.
+Контракт своего API генерируется в docs/openapi.json командой make docs
+(анти-дрейф-тест из состава e2e проверит соответствие коду).
 STRIPPED
 fi

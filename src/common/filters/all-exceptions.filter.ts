@@ -7,7 +7,7 @@ import {
   Logger,
 } from '@nestjs/common'
 import type { Request, Response } from 'express'
-import { InvalidInputError, NotFoundError } from '../errors/domain-errors'
+import { InvalidInputError, NotFoundError, UpstreamUnavailableError } from '../errors/domain-errors'
 
 interface ErrorBody {
   error: {
@@ -24,8 +24,8 @@ interface ErrorBody {
  * `{ error: { code, message, path, timestamp } }`.
  *
  * Доменные ошибки (NotFoundError / InvalidInputError) маппятся в 404 / 400,
- * HttpException (в т.ч. ValidationError) пробрасываются со своим статусом,
- * всё остальное — 500.
+ * UpstreamUnavailableError — в 503, HttpException (в т.ч. ValidationError)
+ * пробрасываются со своим статусом, всё остальное — 500.
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -75,6 +75,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (exception instanceof InvalidInputError) {
       return make(exception.code, exception.message, HttpStatus.BAD_REQUEST)
+    }
+
+    if (exception instanceof UpstreamUnavailableError) {
+      return make(exception.code, exception.message, HttpStatus.SERVICE_UNAVAILABLE)
     }
 
     if (exception instanceof HttpException) {

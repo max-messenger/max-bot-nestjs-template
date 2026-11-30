@@ -52,6 +52,46 @@ services:
       redis:
         condition: service_healthy
 
+  # S3-совместимое объектное хранилище (RustFS). Образ официальных MinIO больше
+  # недоступен анонимно, поэтому локальный стенд — RustFS; прикладной код ходит
+  # через @aws-sdk/client-s3 и к любому S3 (Selectel, VK Cloud, ...).
+  s3:
+    container_name: maxbot_s3
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: rustfsadmin # dev-only, совпадает с .env.example
+      RUSTFS_SECRET_KEY: rustfsadmin # dev-only
+      RUSTFS_OBS_LOGGER_LEVEL: warn
+    ports:
+      - "9000:9000" # S3 API
+      - "9001:9001" # web-консоль
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Создание бакета: отдельный контейнер завершается после инициализации,
+  # поэтому приложение не обязано создавать бакет на старте (в проде его
+  # выдаёт инфраструктура). Повторный запуск идемпотентен.
+  s3-init:
+    container_name: maxbot_s3_init
+    image: amazon/aws-cli:2.42.4
+    depends_on:
+      s3:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: rustfsadmin # dev-only
+      AWS_SECRET_ACCESS_KEY: rustfsadmin # dev-only
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: /bin/sh
+    command: -c 'aws --endpoint-url http://s3:9000 s3 mb s3://maxbot-files 2>/dev/null || aws --endpoint-url http://s3:9000 s3api head-bucket --bucket maxbot-files'
+
   redpanda:
     image: docker.redpanda.com/redpandadata/redpanda:v25.3.18
     container_name: maxbot_kafka

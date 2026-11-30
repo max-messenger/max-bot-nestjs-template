@@ -32,8 +32,10 @@ the invariants.
    cause. Do not let exceptions escape into the SDK middleware chain.
 7. Add the command to `BOT_COMMANDS` in `bot.service.ts` and to the help text
    (`help.handler.ts`), otherwise it will not appear in the MAX command menu.
-8. Add a unit test: fake `Bot` capturing registrations, or test the pure helper
-   logic; mock the state store for dialog flows.
+8. Add a unit test via the bot testkit (`test/testkit/bot`, see
+   `guidelines/testing.md`): register the handler on `FakeBot`, dispatch an
+   update from `UpdateBuilder`, assert outgoing messages in `ClientSpy`.
+   Mock the state store for dialog flows; test pure helpers directly.
 9. Update `README.md` / `guidelines/bot.md` only if the user-facing contract
    changed. Run `make lint && make type-check && make test`.
 
@@ -43,6 +45,8 @@ the invariants.
   polling outside `BotService`.
 - Do not put business rules in handlers; call the domain service.
 - Do not log tokens, `init_data`, or full private message bodies.
+<!-- example:start -->
 - Keep the example handlers (`add`, `list`, `toggle`, `delete`, `page`)
   consistent with the todo domain: they are a working reference implementation,
   so leaving them half-broken breaks the whole bot.
+<!-- example:end -->

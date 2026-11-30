@@ -57,7 +57,11 @@
   Дефолты — только в `app.settings.ts` и Joi-схеме.
 - Не создавайте вторые подключения к Postgres/Redis/Kafka и второй экземпляр
   `Bot`: единственные владельцы — `PrismaService`, `RedisService`, `KafkaService`,
-  `BotService`.
+  `S3Service`, `BotService`.
+- Фоновые потребители (`KafkaConsumerService`, `QueueService`, `BgTaskerService`)
+  стартуют из `main.ts` после миграций и останавливаются через `ShutdownManager`
+  (`src/common/shutdown/`); собственные обработчики `SIGTERM`/`SIGINT` не
+  добавляйте — порядок остановки должен быть один.
 
 ## Конфигурация
 
@@ -78,10 +82,20 @@
 
 ## Тесты
 
-- Юнит-тесты (`*.spec.ts`) не зависят от реальных Postgres/Redis/Kafka/Bot API:
-  зависимости мокаются.
+- Юнит-тесты (`*.spec.ts`) не зависят от реальных Postgres/Redis/Kafka/S3/Bot
+  API: зависимости мокаются. Хендлеры бота — через testkit
+  `test/testkit/bot` (`FakeBot` на настоящем `Composer` SDK + `ClientSpy`).
+- Интеграционные (`test/integration/*.integration-spec.ts`, `make
+  test-integration`) работают с реальными Postgres и Redis из dev-инфраструктуры:
+  таблицы чистятся TRUNCATE (данные не живут), Redis-сторы — в db 1.
 - E2E (`test/app.e2e-spec.ts`) требуют поднятой инфраструктуры и применённых
   миграций; `BotService` подменяется стабом.
+- Контракт OpenAPI (`docs/openapi.json`) регенерируется `make docs` после
+  изменения API; анти-дрейф проверяет `test/openapi.e2e-spec.ts`.
+<!-- example:start -->
+- E2E примера S3 (`test/files.e2e-spec.ts`) пишет в реальный RustFS: нужны
+  запущенный S3 (`make dev_env_up`) и созданный бакет `S3_BUCKET`.
+<!-- example:end -->
 - Новое поведение сопровождается тестом: успешный сценарий + ошибка/граничный
   случай.
 - Тесты не должны зависеть от порядка запуска и внешних данных.
@@ -101,6 +115,9 @@ make test          # юнит-тесты
 | Изменение | Проверка |
 |---|---|
 | контроллеры, guard, интеграции | `make test-e2e` (нужна инфраструктура) |
+| репозитории, Redis-сторы, схема БД | `make test-integration` (нужна инфраструктура) |
+| HTTP API (эндпоинты, DTO) | `make docs`, артефакт `docs/openapi.json` в коммите |
+| gRPC-методы, `src/proto/**`, `GRPC_*` | smoke-запуск с `GRPC_ADDR` + вызов `grpc.health.v1.Health/Check` реальным gRPC-клиентом (см. `guidelines/grpc.md`) |
 | `docker-compose.yaml` | `docker compose config -q` |
 | `Dockerfile`, зависимости | `make docker-build` |
 | `prisma/schema.prisma` | `make migrate-new`, `make generate` |

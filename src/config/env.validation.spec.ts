@@ -4,6 +4,8 @@ const baseEnv = {
   BOT_TOKEN: 'test-token',
   DATABASE_URL: 'postgresql://localhost:5432/test',
   REDIS_URL: 'redis://localhost:6379/0',
+  S3_ACCESS_KEY: 'test-access-key',
+  S3_SECRET_KEY: 'test-secret-key',
   JWT_SECRET: 'jwt-secret-123',
 }
 
@@ -109,6 +111,24 @@ describe('envValidationSchema', () => {
     expect(bad.error).toBeDefined()
   })
 
+  it('TTL: формат проверяется на старте (мусор не проходит)', () => {
+    for (const name of ['BOT_STATE_TTL', 'ACCESS_TOKEN_TTL', 'REFRESH_TOKEN_TTL']) {
+      const bad = envValidationSchema.validate({ ...baseEnv, UPDATE_MODE: 'poll', [name]: 'zzz' })
+
+      expect(bad.error?.message).toMatch(new RegExp(name))
+    }
+
+    const ok = envValidationSchema.validate({
+      ...baseEnv,
+      UPDATE_MODE: 'poll',
+      BOT_STATE_TTL: '100ms',
+      ACCESS_TOKEN_TTL: '15m',
+      REFRESH_TOKEN_TTL: '3600',
+    })
+
+    expect(ok.error).toBeUndefined()
+  })
+
   it('init_data: дефолтный maxAge — 1 час, меньше минуты не принимается', () => {
     const defaults = envValidationSchema.validate({ ...baseEnv, UPDATE_MODE: 'poll' })
 
@@ -131,5 +151,50 @@ describe('envValidationSchema', () => {
 
     expect(custom.error).toBeUndefined()
     expect(custom.value.INIT_DATA_MAX_AGE_SECONDS).toBe(600)
+  })
+
+  it('S3: дефолты — path-style, бакет, лимиты и белый список типов', () => {
+    const result = envValidationSchema.validate({ ...baseEnv, UPDATE_MODE: 'poll' })
+
+    expect(result.error).toBeUndefined()
+    expect(result.value.S3_ENDPOINT).toBe('http://localhost:9000')
+    expect(result.value.S3_BUCKET).toBe('maxbot-files')
+    expect(result.value.S3_FORCE_PATH_STYLE).toBe(true)
+    expect(result.value.S3_PRESIGN_TTL_SECONDS).toBe(300)
+    expect(result.value.S3_MAX_FILE_SIZE_MB).toBe(10)
+    expect(result.value.S3_ALLOWED_MIME_TYPES).toContain('image/png')
+  })
+
+  it('S3: без креденшелов приложение не стартует', () => {
+    const { S3_ACCESS_KEY: _accessKey, S3_SECRET_KEY: _secretKey, ...withoutS3 } = baseEnv
+
+    const result = envValidationSchema.validate({ ...withoutS3, UPDATE_MODE: 'poll' })
+
+    expect(result.error?.message).toMatch(/S3_(ACCESS|SECRET)_KEY/)
+  })
+
+  it('S3: endpoint должен быть URI, бакет — по правилам S3, TTL ≤ 7 дней', () => {
+    expect(
+      envValidationSchema.validate({ ...baseEnv, UPDATE_MODE: 'poll', S3_ENDPOINT: '{{ vault .Values }}' }).error,
+    ).toBeDefined()
+    expect(
+      envValidationSchema.validate({ ...baseEnv, UPDATE_MODE: 'poll', S3_BUCKET: 'MaxBot_Files' }).error,
+    ).toBeDefined()
+    expect(
+      envValidationSchema.validate({ ...baseEnv, UPDATE_MODE: 'poll', S3_PRESIGN_TTL_SECONDS: '9999999' }).error,
+    ).toBeDefined()
+  })
+
+  it('S3: path-style можно выключить (внешний S3 с виртуальными хостами)', () => {
+    const result = envValidationSchema.validate({
+      ...baseEnv,
+      UPDATE_MODE: 'poll',
+      S3_FORCE_PATH_STYLE: 'false',
+      S3_PUBLIC_ENDPOINT: 'https://s3.example.com',
+    })
+
+    expect(result.error).toBeUndefined()
+    expect(result.value.S3_FORCE_PATH_STYLE).toBe(false)
+    expect(result.value.S3_PUBLIC_ENDPOINT).toBe('https://s3.example.com')
   })
 })

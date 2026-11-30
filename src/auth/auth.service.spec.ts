@@ -95,6 +95,25 @@ describe('AuthService', () => {
       expect(refreshStoreMock.store).not.toHaveBeenCalled()
     })
 
+    it('две ротации подряд дают разные refresh-токены (уникальный jti)', async () => {
+      jwtMock.verifyAsync.mockResolvedValue(refreshClaims)
+      refreshStoreMock.consume.mockResolvedValue(true)
+      // Реальный signAsync кодирует payload в токен; здесь достаточно вернуть его как есть,
+      // чтобы проверить уникальность claims между выпусками.
+      jwtMock.signAsync.mockImplementation((payload: Record<string, unknown>) => Promise.resolve(JSON.stringify(payload)))
+
+      const first = await service.refresh('refresh-1')
+      const second = await service.refresh('refresh-2')
+
+      const firstClaims = JSON.parse(first.refresh_token) as { jti?: string; token_type: string }
+      const secondClaims = JSON.parse(second.refresh_token) as { jti?: string; token_type: string }
+
+      expect(firstClaims.token_type).toBe('refresh')
+      expect(firstClaims.jti).toEqual(expect.any(String))
+      expect(secondClaims.jti).toEqual(expect.any(String))
+      expect(firstClaims.jti).not.toBe(secondClaims.jti)
+    })
+
     it('access вместо refresh → 401 (разделение типов токенов)', async () => {
       jwtMock.verifyAsync.mockResolvedValue(accessClaims)
 

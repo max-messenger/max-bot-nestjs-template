@@ -27,7 +27,7 @@ export class AddHandler implements Handler {
       const user = getContextUser(ctx)
 
       if (!user) {
-        await ctx.reply('⚠️ Не удалось определить пользователя')
+        await ctx.reply('⚠️ Не получилось определить пользователя')
         return
       }
 
@@ -36,14 +36,14 @@ export class AddHandler implements Handler {
       if (!arg) {
         await this.stateStore.set(user.user_id, BOT_STATES.awaitingAddText)
         await ctx.reply(
-          '📝 Отправьте текст новой задачи одним сообщением.\nЧтобы отменить — отправьте любую команду (например, /list).',
+          '📝 Отправьте текст новой задачи одним сообщением.\nЧтобы отменить — отправьте любую команду (например, /list)',
         )
         return
       }
 
       try {
         const todo = await this.listDeps.todoService.create(user.user_id, arg)
-        await ctx.reply(`✅ Задача #${todo.id} добавлена.`)
+        await ctx.reply(`✅ Вы добавили задачу № ${todo.id}`)
         await sendTodoList(ctx, this.listDeps)
       } catch (error) {
         await replyTodoError(ctx, error, this.logger)

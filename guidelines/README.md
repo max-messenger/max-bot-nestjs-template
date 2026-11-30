@@ -18,13 +18,17 @@
 
 - [Архитектура](architecture.md) — слои, DI, границы модулей, обработка ошибок
 - [Авторизация](auth.md) — `init_data` → JWT, guard, refresh-токены
-- [MAX-бот](bot.md) — `BotService`, хендлеры, webhook, состояния диалога
+- [Бот MAX](bot.md) — `BotService`, обработчики, webhook, состояния диалога
 - [PostgreSQL и Prisma](postgresql.md) — клиент, репозитории, транзакции
-- [Redis](redis.md) — ключи, TTL, Sentinel, refresh-токены
-- [Kafka](kafka.md) — аналитика, деградация без брокера
+- [Redis](redis.md) — ключи, TTL, Sentinel, Cluster, refresh-токены
+- [gRPC](grpc.md) — гибридный сервер, health-протокол, клиенты внешних сервисов
+- [Kafka](kafka.md) — аналитика, consumer group, деградация без брокера
+- [S3 / файлы](s3.md) — объектное хранилище, ключи, presigned URL, лимиты
+- [Очередь](queue.md) — фоновые задачи на Redis Streams, ack-режимы
+- [Фоновые задачи](bgtasker.md) — пул воркеров, `drop`/`block`, таймауты
 - [Rate limiting](rate-limiting.md) — token bucket, fail-open, метрики
 - [Миграции БД](migrations.md) — `prisma migrate`, совместимость версий
-- [Тестирование](testing.md) — unit, e2e, что мокать
+- [Тестирование](testing.md) — unit, testkit бота, интеграционные, e2e, что мокать
 - [Наблюдаемость](observability.md) — логи, метрики, health-check, Tempo
 - [Чек-лист разработки](checklist.md) — пошаговый список перед коммитом
 

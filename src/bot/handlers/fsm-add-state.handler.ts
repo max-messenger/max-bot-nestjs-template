@@ -50,7 +50,7 @@ export class FsmAddStateHandler implements Handler {
 
         try {
           const todo = await this.listDeps.todoService.create(user.user_id, text)
-          await ctx.reply(`✅ Задача #${todo.id} добавлена.`)
+          await ctx.reply(`✅ Вы добавили задачу № ${todo.id}`)
           await sendTodoList(ctx, this.listDeps)
         } catch (error) {
           await replyTodoError(ctx, error, this.logger)

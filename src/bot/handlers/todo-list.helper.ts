@@ -20,7 +20,7 @@ export type { TodoListDeps }
  */
 export function renderList(result: PaginatedResult<TodoDtoLike>): string {
   if (result.items.length === 0) {
-    return '📭 Список задач пуст.\n\nДобавьте первую командой /add <текст задачи>'
+    return '📭 Пока нет задач\n\nДобавьте первую: /add и текст задачи'
   }
 
   const offset = (result.page - 1) * TODO_PAGE_SIZE
@@ -126,7 +126,7 @@ export async function sendTodoList(
   const user = getContextUser(ctx)
 
   if (!user) {
-    await ctx.reply('⚠️ Не удалось определить пользователя')
+    await ctx.reply('⚠️ Не получилось определить пользователя')
     return
   }
 
@@ -151,7 +151,7 @@ export async function editTodoList(
   const user = getContextUser(ctx)
 
   if (!user) {
-    await ctx.reply('⚠️ Не удалось определить пользователя')
+    await ctx.reply('⚠️ Не получилось определить пользователя')
     return
   }
 
@@ -182,9 +182,7 @@ export async function ackCallback(ctx: Context): Promise<void> {
  */
 export async function replyTodoError(ctx: Context, error: unknown, logger: Logger): Promise<void> {
   if (error instanceof NotFoundError) {
-    await ctx.reply(
-      '⚠️ Задача не найдена — возможно, она уже удалена. Отправьте /list для актуального списка.',
-    )
+    await ctx.reply('⚠️ Задача уже удалена — откройте /list, чтобы увидеть актуальный список')
     return
   }
 
@@ -192,7 +190,7 @@ export async function replyTodoError(ctx: Context, error: unknown, logger: Logge
     `Ошибка при работе с задачами: ${error instanceof Error ? error.message : String(error)}`,
     error instanceof Error ? error.stack : undefined,
   )
-  await ctx.reply('😕 Что-то пошло не так. Попробуйте ещё раз позже.')
+  await ctx.reply('😕 Что-то пошло не так. Попробуйте ещё раз позже')
 }
 
 function withKeyboard(

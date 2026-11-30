@@ -1,5 +1,6 @@
 import { Module, type FactoryProvider } from '@nestjs/common'
 import { TodoModule, TodoService } from '../todo'
+import { BotEventsConsumer } from './analytics/bot-events.consumer'
 import { BotMetrics } from './bot-metrics'
 import { BotService } from './bot.service'
 import { Keyboards } from './keyboards'
@@ -22,10 +23,22 @@ const handlersProvider: FactoryProvider = {
 
 /**
  * Модуль бота MAX: хендлеры, клавиатуры, FSM-стор и жизненный цикл Bot.
+ *
+ * BotEventsConsumer — пример подписчика Kafka (consumer group): подписка
+ * регистрируется здесь, чтение стартует из main.ts после миграций.
  */
 @Module({
   imports: [TodoModule],
-  providers: [Keyboards, BotStateStore, BotMetrics, ...BOT_HANDLER_CLASSES, listDepsProvider, handlersProvider, BotService],
+  providers: [
+    Keyboards,
+    BotStateStore,
+    BotMetrics,
+    ...BOT_HANDLER_CLASSES,
+    listDepsProvider,
+    handlersProvider,
+    BotEventsConsumer,
+    BotService,
+  ],
   exports: [BotService],
 })
 export class BotModule {}

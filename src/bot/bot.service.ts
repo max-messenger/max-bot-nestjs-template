@@ -16,8 +16,8 @@ import type { Handler } from './handlers/types'
 const BOT_COMMANDS: Parameters<Bot['api']['setMyCommands']>[0] = [
   { name: 'list', description: 'Показать список задач' },
   { name: 'add', description: 'Добавить задачу' },
-  { name: 'help', description: 'Справка' },
-  { name: 'ping', description: 'Проверка связи' },
+  { name: 'help', description: 'Открыть справку' },
+  { name: 'ping', description: 'Проверить связь' },
 ]
 
 /**

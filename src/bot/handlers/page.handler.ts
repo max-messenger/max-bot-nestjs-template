@@ -23,7 +23,7 @@ export class PageHandler implements Handler {
       const user = getContextUser(ctx)
 
       if (!user) {
-        await ctx.reply('⚠️ Не удалось определить пользователя')
+        await ctx.reply('⚠️ Не получилось определить пользователя')
         return
       }
 

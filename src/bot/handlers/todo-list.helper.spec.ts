@@ -19,7 +19,7 @@ describe('renderList', () => {
   it('пустой список: подсказка про /add, без нумерации', () => {
     const text = renderList(page([], 1, 1, 0))
 
-    expect(text).toContain('📭 Список задач пуст')
+    expect(text).toContain('📭 Пока нет задач')
     expect(text).toContain('/add')
     expect(text).not.toContain('📄 Страница')
   })
